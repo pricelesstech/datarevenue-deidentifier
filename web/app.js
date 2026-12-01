@@ -241,3 +241,18 @@ async function finish() {
   } catch (err) { alert("Could not build the file: " + err.message); go("questions"); }
 }
 window.addEventListener("beforeunload", (e) => { if (state.items.length && !$("s-done").classList.contains("on")) { e.preventDefault(); e.returnValue = ""; } });
+
+// ── a link from a Data Revenue email: #add&c=Company&n=Name&e=email opens "Add your data"
+// straight away. The details ride in the URL fragment, which the browser never sends to any
+// server. Without a company it opens "Who is this sample from?" instead of the welcome page.
+(function openFromLink() {
+  const h = (location.hash || "").replace(/^#/, "");
+  if (!/^add(&|$)/.test(h)) return;
+  const p = new URLSearchParams(h.slice(3));
+  $("company").value = (p.get("c") || "").slice(0, 200);
+  $("person").value = (p.get("n") || "").slice(0, 200);
+  $("email").value = (p.get("e") || "").slice(0, 320);
+  history.replaceState(null, "", location.pathname + location.search);
+  if ($("company").value.trim()) saveDetails(); else go("details");
+  if (!$("company").value.trim() || $("details-err").textContent) go("details");
+})();
