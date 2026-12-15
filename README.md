@@ -6,6 +6,12 @@ Web (`web/ocr.js`, same PP-OCRv4 detection model). Files never leave the browser
 `python tools/build_web.py` (output `web/dist`, a static site); `.github/workflows/pages.yml`
 publishes it to GitHub Pages on push to main. Sample mode only (max 200 images).
 
+**Inside the client portal:** `web/engine.html` + `web/engine.js` are the same engine with no
+screen. A Data Revenue page (the client portal, in its own look) loads engine.html in a hidden
+frame and sends it the same scan / start / package calls by message; only `datarevenue.io`
+pages and a developer's own machine are answered. The files are still processed in the
+client's tab, and the portal gets back only the finished zip, the summary and the private key.
+
 **Formats (v1.3):** spreadsheets (CSV, XLSX, XLS), documents and emails (`deid/documents.py`:
 .msg with attachments, .eml, PDF text layer, DOCX/DOC/ODT/PPTX/RTF/HTML; output is a cleaned
 .txt per document), images (DICOM, JPG, PNG, TIFF, BMP), and zips (opened safely, 3 levels).

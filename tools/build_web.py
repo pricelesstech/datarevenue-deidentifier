@@ -1,6 +1,7 @@
 """Assemble the browser version into web/dist (a static site, no server code).
 
   index.html app.js worker.js ocr.js icon.png
+  engine.html engine.js                              the engine with no screen, for the client portal
   py/deid/*.py + py/deid/ui/buyer_questions.json   the same engine as the desktop app
   py/wheels/*.whl                                      pydicom, openpyxl (pure Python)
   py/manifest.json
@@ -28,7 +29,7 @@ def main():
     os.makedirs(os.path.join(DIST, "py", "deid", "ui"), exist_ok=True)
     os.makedirs(os.path.join(DIST, "py", "wheels"), exist_ok=True)
     os.makedirs(os.path.join(DIST, "models"), exist_ok=True)
-    for f in ("index.html", "app.js", "worker.js", "ocr.js"):
+    for f in ("index.html", "app.js", "worker.js", "ocr.js", "engine.html", "engine.js"):
         shutil.copy(os.path.join(WEB, f), DIST)
     shutil.copy(os.path.join(ROOT, "assets", "icon.png"), DIST)
 
