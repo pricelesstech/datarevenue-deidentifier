@@ -5,7 +5,9 @@ Names are learned from:
   1. email headers (From, To, Cc display names and addresses),
   2. spreadsheet name columns (passed in as tokens),
   3. text: a common first name followed by a capitalized surname ("Priya Raman"), titles
-     ("Mr. Hale"), greetings ("Hi Marisol,") and sign-offs ("Thanks,\nDarnell Okafor").
+     ("Mr. Hale"), greetings ("Hi Marisol,") and sign-offs ("Thanks,\nDarnell Okafor"),
+  4. labels: whatever name follows "POC:", "Contact Person:", "Attn:" and the like, on any
+     list or not ("POC: TaVeika // TJ Farnsworthy"), and the name block under "BILL TO".
 
 Labels keep conversations readable for AI buyers (who wrote to whom) without saying who
 anyone is. The label key (label -> real name and emails) goes ONLY to the private folder.
@@ -53,6 +55,38 @@ sophia stacy stanley stephanie stephen steve steven sue susan suzanne sydney tam
 taylor teresa terri terry theresa thomas tiffany tim timothy tina tobias todd tom tommy tony
 tracy travis trevor troy tyler valerie vanessa veronica vicki victor victoria vincent virginia
 walter wanda wayne wendy william willie yolanda yvonne zachary
+adriana ahmed aisha alejandra alejandro alexandra alfonso alfred ali alison alma alonzo
+alvin amelia andres andy angelina antoinette antonia araceli ariana armando arnold arturo
+ashlee aubrey beatriz belinda benny bernadette bernard bernice bertha bethany bianca
+brandi brandy brenna brianna bridget bryant byron camille candace candice carlton carmela
+carolina cassandra cassie cecilia cedric celeste cesar chandra charlene chloe christa
+christi christie christy clayton clint clinton colleen corey cornelius cory cristian
+cristina cristobal damian damon danette daphne darius darrell darryl daryl deandre
+deanna deanne deborah deepak deja delia delores demetrius denis desiree desmond
+dewayne dianna diego dominic dominique donna donovan dwayne dwight ebony eduardo efrain
+elias elisa elise eloise elsa elvira emilio enrique ernesto esmeralda esperanza estela
+esteban estella eunice fatima faye felipe felix fiona flora floyd francesca
+francis gabriela gabriella gabrielle garrett genevieve geoffrey geraldine gerardo gilbert
+gilberto giovanni gladys glenda greta gretchen guadalupe guillermo gustavo gwen gwendolyn
+harriet harvey heidi herbert herman hilda hugo humberto ida ignacio imani ingrid irma
+isaiah ismael ivan jada jaime jamal janelle janette janie janine jaime jeanette
+jeanne jeannie jenifer jermaine jerome jess joanna jocelyn jodi jody joey johanna jolene
+josefina josephine josie juana juanita julio julius kara kari karina karla kasey katelyn
+katherine kathryn katrina kelley kelli kellie kelsey kendall kendra kenny kerri kerry
+krista kristi kristie kristina kristine kristy krystal kurt lakisha lamar lana lance latasha
+latonya latoya leandro leila lena leo leona leroy lesley leticia lila lillian lily lindsey
+lloyd lorena lorenzo loretta louise lourdes lucia lucille lucy luisa luz lydia mabel mack
+malcolm manuela marc marcella marcia marco margie marianne maribel marina marisa
+marissa marlon marsha marta maureen maurice mauricio maxine micah micheal mindy
+minnie miriam mohamed mohammed monique muhammad myra myrna nadia nadine naomi natasha
+nelson nestor nichole nikki nina nora norman octavio omar pablo patti patty pauline
+perry preston rafael ramona randall raquel rebekah reginald rene reyna rochelle roderick
+rodolfo rogelio roland rolando ronnie rosalie rosalind rosalinda rosario roxanne ruben
+rudy salvador sammy samuel santiago saul shana shanna shannon shari shauna shawna shelby
+shelia sheri sherri sheryl silvia simone sonia sonja sonya stacey stacie stefanie stella
+stewart stuart sylvia tabitha tamara tamika tanisha tasha ted terrance terrence thelma
+theodore tia tonya traci tracey tracie trina trisha tyrone velma vera vernon vicky vivian
+wade wallace warren wesley whitney wilfredo xavier yesenia yvette zoe
 """.split())
 # first names that are also everyday words: only counted with a surname or in a greeting
 _AMBIGUOUS = {"will", "bill", "mark", "grace", "joy", "hope", "rose", "dawn", "pat", "rob",
@@ -71,7 +105,11 @@ _NOT_SURNAME = {"the", "and", "for", "from", "with", "this", "that", "please", "
                 "mailto", "cell", "mobile", "phone", "fax", "email", "tel", "direct",
                 "main", "www", "http", "https", "caution", "external", "warning"}
 
-_CAP = r"[A-Z][a-z'\-]+(?:-[A-Z][a-z'\-]+)?"
+_UP, _LO = "A-Z\u00c0-\u00d6\u00d8-\u00de", "a-z\u00df-\u00f6\u00f8-\u00ff"
+# one capitalized name word; a capital inside it counts when a small letter follows
+# ("TaVeika", "McDonald", "O'Brien", "Smith-Jones"), and so do accents ("Jos\u00e9")
+_CAP = rf"[{_UP}](?:[{_LO}'\u2019\-]|[{_UP}](?=[{_LO}]))+"
+_WORD = rf"[{_UP}{_LO}][{_UP}{_LO}'\u2019\-]+"  # any word of two or more letters
 _SP = r"[ \t]+"  # names never run across a line break ("Mark\nSent:" is not a person)
 # lookahead so overlapping pairs are all seen: "Inspector Priya Raman" -> "Priya Raman"
 RE_FULL = re.compile(rf"(?=\b({_CAP})(?:{_SP}[A-Z]\.)?{_SP}({_CAP})\b)")
@@ -81,6 +119,62 @@ RE_SIGNOFF = re.compile(r"(?im)^[ \t]*(?:thanks|thank you|regards|best regards|b
                         r"respectfully|cheers|kind regards|warm regards)[,.!]?[ \t]*$\n+[ \t]*"
                         rf"({_CAP})(?:{_SP}[A-Z]\.)?(?:{_SP}({_CAP}))?[ \t]*$")
 RE_TITLED = re.compile(rf"\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof)\.?{_SP}({_CAP})(?:{_SP}({_CAP}))?")
+# "Melissa W" / "Melissa W.": a known first name and a surname initial
+RE_FIRST_INITIAL = re.compile(rf"\b({_CAP}){_SP}([A-Z])\b(?![.]?[A-Za-z0-9'&\-/])")
+# performers; the only place a name may wrap to the next line (not onto a "Venue:" line)
+_WRAP = r"(?:[ \t]+|[ \t]*\n[ \t]*(?![^\n:]{1,30}:))"
+RE_FEAT = re.compile(rf"\b(?:[Ff]eat|FEAT|[Ff]t)\.{_SP}({_CAP}(?:{_WRAP}{_CAP}){{0,2}}"
+                     rf"(?:(?:,{_WRAP}|{_WRAP}(?:and|&){_WRAP}){_CAP}(?:{_WRAP}{_CAP}){{0,2}})*)")
+# labels that are always followed by a person, whatever the name looks like
+RE_PERSON_LABEL = re.compile(
+    r"(?im)(?<![\w])(?:poc|p\.o\.c\.?|point[ \t]+of[ \t]+contact|"
+    r"(?:primary|main|site|on-?site|event|client|customer|billing|emergency|day[ \t]+of)"
+    r"[ \t]+contact|contact(?:[ \t]+(?:name|person))?|attn|attention|"
+    r"(?:client|customer|guest|patient|employee|bride|groom)(?:'s)?[ \t]+name|bride|groom|"
+    r"ordered[ \t]+by|requested[ \t]+by|prepared[ \t]+by|approved[ \t]+by|signed[ \t]+by|"
+    r"received[ \t]+by|sales[ \t]?(?:person|rep))"
+    r"[ \t]*(?:\([^)\n]{0,25}\))?[ \t]*[:\u2013][ \t]*(?:\n[ \t]*)?([^\n]{2,120})"
+    # a surname pushed to its own line: "POC: Zorbina\nQuill"
+    r"(?:\n[ \t]*([^\W\d_][\w'\u2019\-]+)[ \t]*(?=\n|\Z))?")
+RE_BILL_TO = re.compile(r"(?im)^[ \t]*(?:bill(?:ed)?[ \t]+to|ship[ \t]+to|sold[ \t]+to)[ \t]*:?"
+                        r"[ \t]*(?:\n[ \t]*)?([^\n]{2,80})$")
+# words that show a name is an organization, a mailbox or a place, not a person
+_ORG_WORDS = set("""
+llc inc ltd corp corporation co company companies group department dept division unit office
+team desk reception front info admin support billing accounts payable receivable sales orders
+staff manager management association assn society foundation charity ministry ministries church
+chapel cathedral diocese parish temple synagogue mosque school schools academy college
+university isd district city county state federal government army navy brigade battalion
+squadron regiment avn hospital clinic medical health healthcare dental care center centre
+hospice pharmacy bank credit union insurance financial finance capital mortgage title realty
+properties property estate estates homes homebuilders builders building construction
+contractor contractors contracting electric electrical plumbing roofing energy power oil gas
+water solar cooperative cooperatives coop industries industrial manufacturing logistics
+transport transportation trucking freight supply supplies wholesale distribution
+distributors distributing lumber steel glass foods food catering restaurant cafe bakery
+kitchen grill bar brewery winery vineyard hotel inn resort ranch farm farms venue hall events
+event productions production entertainment concerts concert music theatre theater studio
+studios media marketing advertising design designs engineering technologies technology tech
+software systems solutions services service consulting consultants partners partnership
+associates enterprises enterprise holdings investments ventures trust club league sports
+fitness gym parks recreation museum library festival chamber commerce council committee
+agency bureau authority institute network international national american america global
+texas auto automotive motors tire repair store shop stores market mart outlet boutique salon
+spa nonprofit fund alliance coalition community
+""".split())
+# after "POC:" these are more likely a surname ("POC: Amara Hall") than an organization
+_LABEL_ORG_WORDS = _ORG_WORDS - {"hall", "parks", "church", "temple", "chapel", "glass", "steel",
+                                 "homes", "bank", "power", "waters", "farm", "farms", "inn",
+                                 "market", "chambers", "center", "city", "field", "american",
+                                 "america", "texas", "grill", "music"}
+
+
+def _not_a_person(words: list[str]) -> bool:
+    """Lowercase words after a person label that name a team or say nothing."""
+    from .rules import COMMON_WORDS
+
+    return bool(set(words) & _LABEL_ORG_WORDS) or all(
+        w in COMMON_WORDS | _NOT_SURNAME | {"same", "tbd", "none"} for w in words)
 RE_ADDR = re.compile(r"([^<>,;\"]*?)\s*<?([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})>?")
 # a name written next to an email address anywhere in a text, e.g. forwarded headers:
 # "From: Pat Doe <pat@x.com>", "Pat Doe [mailto:pat@x.com]", "Lee, Pat (pat@x.com)"
@@ -118,7 +212,7 @@ class PeopleBook:
         self.extra_tokens: set[str] = set()   # tokens from spreadsheet name columns
 
     # ── learning ──
-    def _key_for(self, name: str | None, email: str | None) -> str:
+    def _key_for(self, name: str | None, email: str | None, tokens: bool = True) -> str:
         email = (email or "").lower().strip()
         nm = " ".join((name or "").split()).strip(" '\"")
         if email and email in self.by_email:
@@ -139,7 +233,9 @@ class PeopleBook:
             self.names[key].add(nm)
             from .rules import COMMON_WORDS
 
-            for t in re.findall(r"[A-Za-z][A-Za-z'\-]+", nm):
+            if not tokens:
+                return key
+            for t in re.findall(_WORD, nm):
                 t = t.lower()
                 # common words are not erased on their own ("Mr. Long" is still caught
                 # as a full name; the word "long" elsewhere is left alone)
@@ -189,7 +285,78 @@ class PeopleBook:
                 out.append(self.add(part, None))
         return [self.labels[k] for k in out]
 
+    def _add_labelled(self, value: str) -> None:
+        """'Zorbina Quill// TaVeika (254) 555-0100' -> two people. The label says a person
+        follows, so the name needs no list; only organizations and filler are skipped."""
+        from .rules import COMMON_WORDS
+
+        # the name ends at a phone number, an email, a bracket, a web address or a label
+        value = re.split(r"[(\[<\d@]|\S+@|\b(?i:phone|cell|email|tel|mobile|fax)\b|[ \t]{3,}|\t",
+                         value)[0]
+        if ":" in value:  # the label was empty and this is the next label's line
+            return
+        m = re.fullmatch(rf"\s*({_WORD}(?: {_WORD})?),\s*({_WORD})(?:\s+[A-Za-z]\.?)?\s*", value)
+        if m and " " not in m.group(1):
+            pieces = [f"{m.group(2)} {m.group(1)}"]  # "Okafor, Darnell"
+            if m.group(1).lower() in FIRST_NAMES and m.group(2).lower() in FIRST_NAMES:
+                pieces = [m.group(1), m.group(2)]    # "Maria, John"
+        else:
+            pieces = re.split(r"//?|&|;|,|\+|\||\s(?i:and|or|y)\s|\s[\-\u2013]+\s", value)
+        for piece in pieces:
+            words = [w for w in re.findall(rf"[{_UP}{_LO}][{_UP}{_LO}'\u2019\-]*\.?", piece)]
+            if words and words[0].lower().rstrip(".") in {"mr", "mrs", "ms", "miss", "mx", "dr",
+                                                          "prof", "sgt", "cpt", "capt", "lt",
+                                                          "maj", "col", "sfc", "ssg", "msg"}:
+                words = words[1:]
+            keep = []
+            for w in words:  # stop at the first everyday word: "Yolandria at the front"
+                if w.islower() and w in COMMON_WORDS | {"will", "call", "please"}:
+                    break
+                keep.append(w)
+            low = [w.lower().strip(".") for w in keep]
+            if not keep or len(keep) > 4 or max(map(len, low)) < 2 or _not_a_person(low):
+                continue
+            name = " ".join(w.rstrip(".") for w in keep)
+            if len(keep) > 1 and low[0] not in FIRST_NAMES and any(w.islower() for w in keep):
+                continue  # "see attached list", not a name
+            self.add(name, trusted=True)
+
+    def _add_bill_to(self, value: str) -> None:
+        """The first line under BILL TO is a customer: a company (kept) or a person. With no
+        organization word in it, a two or three word name is treated as a person."""
+        value = value.strip(" .,")
+        if re.search(r"[\d@:\[]", value):
+            return
+        words = re.findall(rf"[{_UP}{_LO}][{_UP}{_LO}'\u2019\-]*", value)
+        low = [w.lower() for w in words]
+        if not 2 <= len(words) <= 5 or set(low) & (_ORG_WORDS | {"of", "the", "for"}):
+            return
+        if low[0] in FIRST_NAMES or "," in value or "&" in value or " and " in value.lower():
+            if low[0] in FIRST_NAMES or (len(low) > 1 and low[1] in FIRST_NAMES):
+                self._add_labelled(value)
+            return
+        if len(words) <= 3 and all(w[0].isupper() for w in words):
+            # not sure: hide the full name, but do not erase its words everywhere
+            self._key_for(" ".join(words), None, tokens=False)
+
     def learn_text(self, text: str) -> None:
+        from . import rules
+
+        # a street name is not a person ("12 Oak Dr. Temple, TX" is not Dr. Temple)
+        text = rules.scrub_patterns(text, rules.address_patterns(), {})
+        for m in RE_PERSON_LABEL.finditer(text):
+            value, wrapped = m.group(1).strip(), m.group(2)
+            if wrapped and re.fullmatch(_CAP, value) and re.fullmatch(_CAP, wrapped):
+                value = f"{value} {wrapped}"
+            self._add_labelled(value)
+        for m in RE_BILL_TO.finditer(text):
+            self._add_bill_to(m.group(1))
+        for m in RE_FEAT.finditer(text):
+            for nm in re.split(r",\s+|\s+(?:and|&)\s+", m.group(1)):
+                self.add(nm, trusted=True)
+        for m in RE_FIRST_INITIAL.finditer(text):
+            if m.group(1).lower() in FIRST_NAMES - _AMBIGUOUS:
+                self.add(f"{m.group(1)} {m.group(2)}", trusted=True)
         for m in RE_INLINE_ADDR.finditer(text):
             name = re.sub(r"(?i)^(?:from|to|cc|bcc|sent by|reply to)[ \t]*:?[ \t]*", "",
                           m.group(1)).strip(" ,.")
@@ -200,6 +367,8 @@ class PeopleBook:
             if name and name.lower() not in COMMON_NAMES_BLOCK:
                 self.add(name, m.group(2), trusted=len(words) <= 3)
         for m in RE_HEADER_LINE.finditer(text):
+            if _not_a_person(m.group(1).lower().split()):
+                continue
             self.add(m.group(1), trusted=True)
         for m in RE_SIGNOFF.finditer(text):
             self.add(" ".join(g for g in m.groups() if g), trusted=True)
@@ -208,6 +377,8 @@ class PeopleBook:
             if first.lower() in FIRST_NAMES or first.lower() in self.tokens:
                 self.add(f"{first} {last}" if last else first, trusted=True)
         for m in RE_TITLED.finditer(text):
+            if rules.RE_NOT_DOCTOR.match(m.group(0)):
+                continue
             self.add(" ".join(g for g in m.groups() if g), trusted=True)
         for m in RE_FULL.finditer(text):
             first, last = m.group(1), m.group(2)
@@ -244,7 +415,13 @@ class PeopleBook:
         def _tok(m):
             nonlocal n
             w = m.group(0)
+            if w[0] == "[":
+                return w
             lw = w.lower()
+            tail = ""
+            if lw not in self.tokens and lw not in self.extra_tokens \
+                    and lw.endswith(("'s", "\u2019s")):  # "Marisol's"
+                lw, tail = lw[:-2], w[-2:]
             key = self.tokens.get(lw)
             if key is None and lw not in self.extra_tokens:
                 return w
@@ -252,9 +429,11 @@ class PeopleBook:
             if not w[0].isupper():
                 return w
             n += 1
-            return f"[{self.labels[key]}]" if key else "[NAME]"
+            return (f"[{self.labels[key]}]" if key else "[NAME]") + tail
 
-        text = re.sub(r"(?<![\[\w])[A-Za-z][A-Za-z'\-]+(?![\w\]])", _tok, text)
+        # what is already a label ("[Person 3]", "[ADDRESS]") is stepped over whole
+        text = re.sub(rf"\[(?:Person \d+(?: email)?|[A-Z][A-Z ]+)\]|(?<!\w){_WORD}(?!\w)",
+                      _tok, text)
         if n:
             hits["person"] = hits.get("person", 0) + n
         return text

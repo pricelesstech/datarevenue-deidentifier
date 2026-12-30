@@ -78,5 +78,7 @@ Windows `WIN_CERT_PFX`, `WIN_CERT_PASSWORD`; Mac `MAC_CERT_P12`, `MAC_CERT_PASSW
 Website page: `LOVABLE_DEIDENTIFIER_DOWNLOAD_PAGE.md` (paste into the datarevenue.io project).
 
 Known limits: unsigned builds warn on first open; face photos are not blurred; names in free
-text are caught only when they appear in a name column or after a title; first launch on
+text are caught when they appear in a name column, after a title, after a label such as "POC:" or
+"Attn:", under "BILL TO", or start with a listed first name, so an unusual name in the middle of a
+sentence can still be missed; first launch on
 Windows takes several seconds while the system web engine starts.

@@ -205,7 +205,8 @@ class Run:
                  output_dir: str | None = None, sample_rows: int | None = None,
                  sample_images: int | None = None, seed: int | None = None,
                  progress=None, cancel: threading.Event | None = None,
-                 keep_dates: bool = False, sample_docs: int | None = None):
+                 keep_dates: bool = False, sample_docs: int | None = None,
+                 owner: str | None = None):
         rules.set_mode(keep_dates)
         self.keep_dates = keep_dates
         if keep_dates:  # business data: business dates keep their value, birth dates do not
@@ -213,6 +214,7 @@ class Run:
                            else a) for h, a in actions.items()}
         self.inv, self.actions, self.ocr = inv, actions, ocr
         self.sample_docs = sample_docs
+        self.owner = " ".join((owner or "").split())  # who is preparing the sample
         self.people = PeopleBook()
         self.names: set[str] = set()
         self._docs: dict = {}       # path -> extracted Doc (pass 1)
@@ -264,6 +266,11 @@ class Run:
                 self._docs[p] = d
             except Exception as e:  # noqa: BLE001
                 self._docs[p] = f"{type(e).__name__}: {str(e)[:150]}"
+        # the person preparing the sample is often named in their own files
+        parts = [w for w in re.findall(r"[^\W\d_]{3,}", self.owner)]
+        if parts and any(re.search(rf"\b{re.escape(w)}\b", d.text) for w in parts
+                         for d in self._docs.values() if not isinstance(d, str)):
+            self.people.add(self.owner, trusted=True)
 
     def tables(self) -> None:
         self.progress("Reading spreadsheets", 0, 1)
@@ -297,7 +304,8 @@ class Run:
         for idx, part in enumerate(parts):
             last = idx == len(parts) - 1
             stem, ext = os.path.splitext(part) if last else (part, "")
-            s = self.people.scrub(stem)
+            s = rules.scrub_patterns(stem, rules.address_patterns(), {})
+            s = self.people.scrub(s)
             s = rules.scrub_patterns(s, rules.text_patterns(), {})
             s = re.sub(r"[\[\]]", "", s)
             s = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", s).strip(" .") or "document"
@@ -483,11 +491,11 @@ def run(inv: Inventory, output_dir: str | None, actions: dict, ocr: bool = True,
         sample_rows: int | None = None, sample_images: int | None = None,
         share_dir: str | None = None, private_dir: str | None = None,
         seed: int | None = None, keep_dates: bool = False,
-        sample_docs: int | None = None) -> dict:
+        sample_docs: int | None = None, owner: str | None = None) -> dict:
     r = Run(inv, actions, ocr=ocr, share_dir=share_dir, private_dir=private_dir,
             output_dir=output_dir, sample_rows=sample_rows, sample_images=sample_images,
             seed=seed, progress=progress, cancel=cancel, keep_dates=keep_dates,
-            sample_docs=sample_docs)
+            sample_docs=sample_docs, owner=owner)
     r.choose_documents()
     r.learn_people()
     r.tables()
@@ -618,6 +626,8 @@ def _report(path, s, table_results, ocr, started):
         L.append("    document; emails, phone numbers, street addresses, tax IDs and long")
         L.append("    numbers are replaced. Company names are kept. PDFs that are scans or")
         L.append("    drawings with no text layer are not included.")
+        L.append("    Automatic checks can miss an unusual name. Read the files in the")
+        L.append("    documents folder before you sign below.")
     L.append("  - Ages over 89: shown as 90+.")
     L.append("  - ZIP codes: first 3 digits; low-population areas shown as 000.")
     L.append("  - Free-text columns: names, dates, phone numbers, emails and long numbers")

@@ -94,7 +94,8 @@ def start(opts_json: str) -> str:
                        sample_rows=int(o.get("rows", 500)),
                        sample_images=int(o.get("images", 25)),
                        sample_docs=int(o.get("docs", 100)),
-                       keep_dates=bool(o.get("keep_dates", False)), progress=_progress)
+                       keep_dates=bool(o.get("keep_dates", False)), progress=_progress,
+                       owner=o.get("owner"))
     R["run"] = run
     docs = run.choose_documents()
     R["chosen"] = run.choose_images()

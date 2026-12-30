@@ -198,9 +198,14 @@ def classify_values(header: str, values: list) -> str:
 # ── value patterns ──────────────────────────────────────────────────────────────
 RE_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 RE_URL = re.compile(r"\b(?:https?://|www\.)\S+", re.I)
+# a web address written without www: "acmecatering.com"
+RE_DOMAIN = re.compile(r"(?<![\w@.\-])(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+"
+                       r"(?:com|net|org|biz|info|edu|gov|mil|io|us|ai|app|shop|store|COM|NET|ORG)"
+                       r"(?![\w\-]|\.\w)(?:/\S*)?")
 RE_IP = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 RE_SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
-RE_PHONE = re.compile(r"(?<!\d)(?:\+?1[\s.\-]?)?\(?\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4}(?!\d)")
+RE_PHONE = re.compile(r"(?<!\d)(?:\+?1[\s.\-]?)?\(?\d{3}(?:\)\s*|\s?[.\-\u2010-\u2013]\s?|\s)"
+                      r"\d{3}(?:\s?[.\-\u2010-\u2013]\s?|\s)\d{4}(?!\d)")
 RE_ZIP9 = re.compile(r"\b\d{5}-\d{4}\b")
 RE_DATE = re.compile(
     r"\b(?:\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}|\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}|"
@@ -210,21 +215,68 @@ RE_DATE = re.compile(
 )
 RE_LONGNUM = re.compile(r"(?<!\d)(?<!\d\.)\d{6,}(?!\d)(?!\.\d)")
 RE_BARE_ID = re.compile(r"(?<!\d)(?<!\d\.)\d{9,11}(?!\d)(?!\.\d)")
+RE_NOT_DOCTOR = re.compile(r"Dr\.?\s+(?:Pepper|Scholl|Thunder|Bronner)\b")  # brands
 RE_TITLE_NAME = re.compile(
-    r"\b(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof)\.?\s+[A-Z][A-Za-z'\-]+(?:\s+[A-Z][A-Za-z'\-]+)?"
+    r"\b(?!" + RE_NOT_DOCTOR.pattern + r")(?:Dr|Mr|Mrs|Ms|Miss|Mx|Prof)\.?\s+[A-Z][A-Za-z'\-]+(?:\s+[A-Z][A-Za-z'\-]+)?"
 )
+# "POC: Zorbina Quill", "Attn: TJ Farnsworthy" in a notes column
+RE_LABEL_NAME = re.compile(
+    r"\b((?i:poc|point of contact|contact(?: person| name)?|attn|attention)[ \t]*:[ \t]*)"
+    r"([A-Z][A-Za-z'\-]*(?:[ \t]+[A-Z][A-Za-z'\-]*\.?){0,2})")
+
+
+def _label_name(m) -> str:
+    """Leave "POC: TBD" and "Attn: Accounts Payable" as they are."""
+    from .people import _not_a_person
+
+    if _not_a_person([w.lower().strip(".") for w in m.group(2).split()]):
+        return m.group(0)
+    return m.group(1) + "[NAME]"
 
 RE_EIN = re.compile(r"(?<![\d-])\d{2}-\d{7}(?![\d-])")  # US employer / tax ID
 _STREET_TYPES = (r"St|Street|Ave|Avenue|Rd|Road|Blvd|Boulevard|Dr|Drive|Ln|Lane|Ct|Court|"
                  r"Hwy|Highway|Pkwy|Parkway|Way|Pl|Place|Cir|Circle|Ter|Terrace|Trl|Trail|"
-                 r"Sq|Square|Loop|Row")
+                 r"Sq|Square|Loop|Row|Trace|Cove|Pike|Expy|Expressway|Fwy|Freeway|Plaza|"
+                 r"Crossing|Xing|Alley|Bypass")
+_STREET_TYPES += "|" + _STREET_TYPES.upper()
+_DIR = (r"(?:[NSEW]\.?|[NS]\.?[EW]\.?|North|South|East|West|Northeast|Northwest|Southeast|"
+        r"Southwest|NORTH|SOUTH|EAST|WEST)")
+_UNIT = r"(?:,?[ \t]+(?:(?:Suite|Ste|Apt|Unit|Bldg|Building|SUITE|STE|APT|UNIT|BLDG)\b\.?|#)[ \t]*[\w\-]+)?"
 RE_STREET = re.compile(
-    r"\b\d{1,6}\s+(?:[NSEW]\.?\s+)?(?:[A-Z][A-Za-z'\-]*\.?\s+){1,4}(?:" + _STREET_TYPES +
-    r")\b\.?(?:,?\s+(?:Suite|Ste|Apt|Unit|#)\.?\s*[\w\-]+)?")
+    r"\b\d{1,6}[A-Z]?[ \t]+(?:" + _DIR + r"[ \t]+)?(?:"
+    # "4410 Magazine St", "19 S. 1st Street", "618 E 1st Street"
+    r"(?:(?:[A-Z][A-Za-z'\-]*\.?|\d{1,3}(?:st|nd|rd|th|ST|ND|RD|TH))[ \t]+){1,4}(?:" + _STREET_TYPES +
+    r")\b\.?"
+    # "2210 FM 2410", "900 Highway 95", "1200 I-35"
+    r"|(?:FM|RM|CR|SH|US|Hwy|HWY|Highway|HIGHWAY|County Road|State Highway|Interstate|IH|I)"
+    r"[ \t\-]*\d{1,4}\b"
+    r")(?:[ \t]+" + _DIR + r"(?![\w']))?" + _UNIT)
 RE_POBOX = re.compile(r"\bP\.?\s?O\.?\s+Box\s+\d+\b", re.I)
 _STATES = ("AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|"
            "MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY")
-RE_STATE_ZIP = re.compile(r"\b(" + _STATES + r")\.?,?\s+\d{5}(?:-\d{4})?\b")
+_STATE_NAMES = (
+    "Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|"
+    "Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|"
+    "Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|"
+    "New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|"
+    "Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|"
+    "West Virginia|Wisconsin|Wyoming")
+_ANY_STATE = r"(?:" + _STATES + "|" + _STATE_NAMES + r")"
+RE_STATE_ZIP = re.compile(r"\b(" + _STATES + "|" + _STATE_NAMES +
+                          r")\.?,?\s+\d{5}(?:-\d{4})?\b")
+_CITY = r"[A-Z][A-Za-z.'\-]+(?:[ \t]+[A-Z][A-Za-z.'\-]+){0,2}"
+# any line that starts with a number and runs into "City, ST 12345" is an address, even when
+# the street has no "St" or "Road" in it ("18 Lantern Hollow, Marlowe, TX 76559")
+RE_BEFORE_CITY = re.compile(
+    r"(?m)(?<![\w$.,/\-])\d{1,6}[A-Z]?[ \t]+[A-Za-z][^\n,:$]{1,50}(?:,[^\n,:$]{1,20})?(,[ \t]*|\n[ \t]*)"
+    r"(?=" + _CITY + r",?[ \t]+" + _ANY_STATE + r"\.?,?[ \t]+\d{5}\b)")
+# "Marlowe, TX" / "Camelot, TX [ZIP]". Codes that are also words (IN, OR, OK...) count only
+# with a ZIP code or "USA" after them.
+_WORD_STATES = "AL|CO|DE|HI|ID|IN|LA|MA|ME|MD|OH|OK|OR|PA"
+_CLEAR_STATES = "|".join(s for s in _STATES.split("|") if s not in _WORD_STATES.split("|"))
+RE_CITY = re.compile(
+    r"\b" + _CITY + r"(,[ \t]+(?:" + _CLEAR_STATES + "|" + _STATE_NAMES + r")\b"
+    r"|,?[ \t]+" + _ANY_STATE + r"\.?,?[ \t]+(?:\[ZIP\]|USA\b))")
 
 # ── mode ──
 # HEALTH (default, HIPAA Safe Harbor): no date more specific than a year anywhere.
@@ -242,6 +294,20 @@ RE_BIRTH_DATE = re.compile(
     r"(?i)\b(?:dob|d\.o\.b\.?|date\s+of\s+birth|birth\s*date|born(?:\s+on)?)\s*[:#\-]?\s*"
     r"(?:" + RE_DATE.pattern + r")", re.I)
 
+# "Location: Civic Hall, Marlowe" / "Venue: Hilltop Church, Marlowe (1 hr drive)"
+RE_VENUE_CITY = re.compile(
+    r"(?m)^([ \t]*(?i:venue|location|(?:delivery|event|service|job|site)[ \t]+(?:location|address))"
+    r"[ \t]*:[^\n]*,[ \t]*)(?!(?:" + _ANY_STATE + r")\b)(?:" + _CITY + r"|[A-Z]{2,4})(?=[ \t]*(?:\(|$))")
+
+
+def address_patterns():
+    """Run before anything else, so a name inside a street name cannot hide the rest."""
+    return [
+        ("street address", RE_BEFORE_CITY, r"[ADDRESS]\1"),
+        ("street address", RE_STREET, "[ADDRESS]"),
+        ("PO box", RE_POBOX, "[ADDRESS]"),
+    ]
+
 
 def safety_patterns():
     """Patterns that must never survive in a kept column or a document."""
@@ -249,14 +315,15 @@ def safety_patterns():
         ("date of birth", RE_BIRTH_DATE, "[DATE OF BIRTH]"),
         ("email", RE_EMAIL, "[EMAIL]"),
         ("url", RE_URL, "[URL]"),
+        ("url", RE_DOMAIN, "[URL]"),
         ("ssn", RE_SSN, "[SSN]"),
         ("tax ID", RE_EIN, "[TAX ID]"),
         ("phone", RE_PHONE, "[PHONE]"),
         ("ip", RE_IP, "[IP]"),
-        ("zip+4", RE_ZIP9, "[ZIP]"),
+        *address_patterns(),
         ("state + ZIP", RE_STATE_ZIP, r"\1 [ZIP]"),
-        ("street address", RE_STREET, "[ADDRESS]"),
-        ("PO box", RE_POBOX, "[ADDRESS]"),
+        ("zip+4", RE_ZIP9, "[ZIP]"),
+        ("city", RE_CITY, r"[CITY]\1"),
         ("number like SSN/phone", RE_BARE_ID, "[NUMBER]"),
     ]
     if not KEEP_DATES:
@@ -266,8 +333,10 @@ def safety_patterns():
 
 def text_patterns():
     return safety_patterns() + [
+        ("city", RE_VENUE_CITY, r"\1[CITY]"),
         ("long number", RE_LONGNUM, "[NUMBER]"),
         ("titled name", RE_TITLE_NAME, "[NAME]"),
+        ("labelled name", RE_LABEL_NAME, _label_name),
     ]
 
 

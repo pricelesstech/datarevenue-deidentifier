@@ -462,6 +462,8 @@ def _scrub(text: str, people, names: set, hits: dict) -> str:
 
     # names from spreadsheet name columns reach documents through people.extra_tokens,
     # where only capitalized words count, so ordinary words are never erased
+    # addresses go first: a surname inside a street name would otherwise split the address
+    text = rules.scrub_patterns(text, rules.address_patterns(), hits)
     text = people.scrub(text, hits)
     return rules.scrub_patterns(text, rules.text_patterns(), hits)
 

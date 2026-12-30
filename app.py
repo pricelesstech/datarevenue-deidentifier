@@ -214,7 +214,8 @@ class Api:
                     sample_images=int(opts.get("images", 25)) if sample else None,
                     sample_docs=int(opts.get("docs", 100)) if sample else None,
                     keep_dates=bool(opts.get("keep_dates", False)),
-                    share_dir=share, private_dir=self._private)
+                    share_dir=share, private_dir=self._private,
+                    owner=opts.get("owner"))
                 self._status["done"] = True
             except Exception as e:  # noqa: BLE001
                 self._status["error"] = f"{type(e).__name__}: {e}"

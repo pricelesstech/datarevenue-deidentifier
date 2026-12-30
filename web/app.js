@@ -173,7 +173,8 @@ async function startRun() {
   const rows = parseInt($("n-rows").value, 10), imgs = parseInt($("n-imgs").value, 10), docs = parseInt($("n-docs").value, 10);
   const opts = {rows: isNaN(rows) ? 500 : Math.max(10, rows), images: isNaN(imgs) ? 25 : Math.min(200, Math.max(0, imgs)),
                 docs: isNaN(docs) ? 100 : Math.min(1000, Math.max(0, docs)),
-                keep_dates: state.kind === "business", ocr: $("ocr").checked, actions: state.actions};
+                keep_dates: state.kind === "business", ocr: $("ocr").checked, actions: state.actions,
+                owner: (state.answers.contact || {}).name || ""};
   buildQuestions();
   go("questions");
   state.runDone = false;
