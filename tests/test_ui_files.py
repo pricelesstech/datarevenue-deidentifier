@@ -9,7 +9,7 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 PAGES = [os.path.join(ROOT, "deid", "ui", "index.html"), os.path.join(ROOT, "web", "index.html")]
-SCRIPTS = [os.path.join(ROOT, "web", f) for f in ("app.js", "worker.js", "ocr.js")]
+SCRIPTS = [os.path.join(ROOT, "web", f) for f in ("app.js", "worker.js", "ocr.js", "engine.js")]
 
 
 @pytest.mark.parametrize("path", PAGES)

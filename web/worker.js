@@ -115,9 +115,11 @@ const handlers = {
     const zip = py.FS.readFile(r.zip).buffer;
     const html = py.FS.readFile(r.html).buffer;
     const key = r.key ? py.FS.readFile(r.key).buffer : null;
+    let summary = null;  // data_summary.json as text, the same file that is inside the zip
+    try { summary = py.FS.readFile(r.html.replace(/\.html$/, ".json"), {encoding: "utf8"}); } catch (e) {}
     return {__transfer: [zip, html].concat(key ? [key] : []),
             name: r.zip.split("/").pop(), size_mb: r.size_mb, zip, html, key,
-            review: r.review_files};
+            summary, review: r.review_files};
   },
 };
 
